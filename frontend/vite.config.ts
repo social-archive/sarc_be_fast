@@ -9,9 +9,9 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       manifest: {
-        name: "댄스 영상 학습",
-        short_name: "DancePWA",
-        description: "YouTube 기반 댄스 영상 학습·메모",
+        name: "Social Archive",
+        short_name: "social-archive",
+        description: "YouTube 기반 소셜·영상 아카이브와 학습 기록",
         theme_color: "#1a1a2e",
         background_color: "#1a1a2e",
         display: "standalone",

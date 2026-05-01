@@ -6,7 +6,7 @@ export type Video = {
   thumbnail_url: string | null;
   og_description: string | null;
   is_public: boolean;
-  genre: string | null;
+  genres: string[];
   difficulty: number | null;
   tags: string[];
   created_at: string;

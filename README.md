@@ -1,6 +1,6 @@
 # sarc_be_fast
 
-Vue + Supabase 댄스 영상 PWA 모노레포.
+Vue + Supabase 웹앱 **Social Archive** (`social-archive`).
 
 **배포 순서:** 기능·스키마·백엔드·로컬 검증을 먼저 끝내고, **Vercel(프론트) 배포는 가장 마지막**에 진행합니다.
 
@@ -40,11 +40,17 @@ cd frontend && npm install && npm run dev
 
    레거시 anon JWT만 있을 경우 `VITE_SUPABASE_ANON_KEY`도 지원합니다.
 
-3. 클라이언트는 [`frontend/src/utils/supabase.ts`](frontend/src/utils/supabase.ts)에서 `createClient`를 내보냅니다.
+3. DB는 [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql)을 SQL Editor 등에서 실행합니다. 과거 **`genre`(단일)** 만 썼다면 이어서 [`002_video_genres_array.sql`](supabase/migrations/002_video_genres_array.sql)도 실행하면 **`genres`(배열)** 로 옮길 수 있습니다.
+
+4. 클라이언트는 [`frontend/src/utils/supabase.ts`](frontend/src/utils/supabase.ts)에서 `createClient`를 내보냅니다.
 
 ## 보안
 
 공개 채널에 API 키를 붙여 넣었다면 Supabase Dashboard에서 키를 회전하는 것을 권장합니다. `.env.local`은 `.gitignore`에 포함되어 있습니다.
+
+## 브랜드
+
+앱 이름은 **Social Archive** (`social-archive`). 실제 사용자에게 가는 **인증 메일 템플릿**(제목·본문)은 Supabase **Authentication → Email Templates**에서 수정하면 됩니다.
 
 ## Vercel 배포 (최종 단계)
 

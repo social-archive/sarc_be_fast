@@ -24,9 +24,13 @@ async function onLogout() {
       style="max-width: 960px; margin: 0 auto; padding: 0.75rem 1.25rem; justify-content: space-between"
     >
       <div class="row" style="gap: 1rem">
-        <RouterLink to="/videos" style="font-weight: 700; color: var(--text); text-decoration: none"
-          >댄스 PWA</RouterLink
+        <RouterLink
+          to="/videos"
+          style="display: flex; flex-direction: column; gap: 0; color: var(--text); text-decoration: none"
         >
+          <span style="font-weight: 750; letter-spacing: -0.02em; font-size: 1.05rem">Social Archive</span>
+          <span class="muted" style="font-size: 0.7rem; font-family: ui-monospace, monospace">social-archive</span>
+        </RouterLink>
         <nav class="row" style="gap: 0.75rem">
           <RouterLink to="/videos">목록</RouterLink>
           <RouterLink v-if="user" :to="{ name: 'videos', query: { favorites: '1' } }">찜</RouterLink>

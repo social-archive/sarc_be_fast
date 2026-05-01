@@ -22,7 +22,7 @@ create table public.videos (
   thumbnail_url text,
   og_description text,
   is_public boolean not null default true,
-  genre text,
+  genres text[] not null default '{}',
   difficulty integer check (difficulty is null or (difficulty >= 1 and difficulty <= 6)),
   tags text[] not null default '{}',
   created_at timestamptz not null default now(),
@@ -30,7 +30,7 @@ create table public.videos (
 );
 
 create index videos_public_idx on public.videos (is_public) where is_public = true;
-create index videos_genre_idx on public.videos (genre);
+create index videos_genres_gin_idx on public.videos using gin (genres);
 create index videos_youtube_idx on public.videos (youtube_video_id);
 
 create table public.video_marks (
@@ -109,7 +109,7 @@ $$;
 
 -- Video visibility: anon + auth can read public videos; authenticated also private if owner or admin
 create or replace function public.can_view_video(v public.videos)
-returns boolean language sql stable as $$
+returns boolean language plpgsql stable as $$
 declare
   uid uuid := auth.uid();
 begin

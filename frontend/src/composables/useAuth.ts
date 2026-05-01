@@ -8,6 +8,8 @@ export type Profile = {
   role: "user" | "admin";
 };
 
+const OAUTH_RETURN_KEY = "sa_oauth_return_to";
+
 const user = ref<User | null>(null);
 const profile = ref<Profile | null>(null);
 const loading = ref(true);
@@ -86,6 +88,22 @@ export function useAuth() {
       await sb.auth.signOut();
       user.value = null;
       profile.value = null;
+    },
+    /** Google OAuth — 완료 후 `/auth/callback`에서 PKCE 코드 교환 */
+    async signInWithGoogle(returnPath?: string) {
+      const sb = requireSupabase();
+      const path =
+        returnPath && typeof returnPath === "string" && returnPath.startsWith("/")
+          ? returnPath
+          : "/videos";
+      sessionStorage.setItem(OAUTH_RETURN_KEY, path);
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${globalThis.location.origin}/auth/callback`,
+        },
+      });
+      if (error) throw error;
     },
   };
 }

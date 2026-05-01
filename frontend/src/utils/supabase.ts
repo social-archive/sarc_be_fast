@@ -6,7 +6,14 @@ const supabaseKey =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 export const supabase: SupabaseClient | null =
-  supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+  supabaseUrl && supabaseKey
+    ? createClient(supabaseUrl, supabaseKey, {
+        auth: {
+          flowType: "pkce",
+          detectSessionInUrl: true,
+        },
+      })
+    : null;
 
 export function requireSupabase(): SupabaseClient {
   if (!supabase) {
