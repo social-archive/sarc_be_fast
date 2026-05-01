@@ -10,6 +10,12 @@ export type Profile = {
 
 const OAUTH_RETURN_KEY = "sa_oauth_return_to";
 
+export function consumeOAuthReturnPath(): string {
+  const raw = sessionStorage.getItem(OAUTH_RETURN_KEY);
+  sessionStorage.removeItem(OAUTH_RETURN_KEY);
+  return raw && raw.startsWith("/") ? raw : "/videos";
+}
+
 const user = ref<User | null>(null);
 const profile = ref<Profile | null>(null);
 const loading = ref(true);

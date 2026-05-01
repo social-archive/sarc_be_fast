@@ -6,6 +6,12 @@ const router = createRouter({
   routes: [
     { path: "/", redirect: "/videos" },
     {
+      path: "/auth/callback",
+      name: "auth-callback",
+      component: () => import("@/views/AuthCallbackView.vue"),
+      meta: { oauthCallback: true },
+    },
+    {
       path: "/login",
       name: "login",
       component: () => import("@/views/LoginView.vue"),
@@ -45,6 +51,14 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   const { ensureInit, user, profile } = useAuth();
+  if (to.meta.oauthCallback) {
+    try {
+      await ensureInit();
+    } catch {
+      return { name: "login" };
+    }
+    return true;
+  }
   try {
     await ensureInit();
   } catch {
