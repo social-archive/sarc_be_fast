@@ -1,25 +1,30 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-/** Supabase Dashboard의 Publishable key (예: sb_publishable_…) 또는 기존 anon JWT */
-const supabaseKey =
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY;
+const url = import.meta.env.VITE_SUPABASE_URL
+const key =
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY
+
+if (import.meta.env.DEV) {
+  console.info('[Supabase] VITE_SUPABASE_URL →', url || '(없음)')
+}
 
 export const supabase: SupabaseClient | null =
-  supabaseUrl && supabaseKey
-    ? createClient(supabaseUrl, supabaseKey, {
+  url && key
+    ? createClient(url, key, {
         auth: {
-          flowType: "pkce",
+          flowType: 'pkce',
           detectSessionInUrl: true,
+          persistSession: true,
+          autoRefreshToken: true,
         },
       })
-    : null;
+    : null
 
 export function requireSupabase(): SupabaseClient {
   if (!supabase) {
     throw new Error(
-      "Supabase가 설정되지 않았습니다. frontend/.env.local에 VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY를 설정하세요.",
-    );
+      'Supabase가 설정되지 않았습니다. .env.local에 VITE_SUPABASE_URL과 키를 넣으세요.',
+    )
   }
-  return supabase;
+  return supabase
 }

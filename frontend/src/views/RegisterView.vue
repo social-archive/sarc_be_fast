@@ -1,100 +1,86 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import { useRouter } from "vue-router";
-import { useAuth } from "@/composables/useAuth";
-import { formatAuthError, normalizeEmail } from "@/lib/authErrors";
+import { ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import { useAuth } from '@/composables/useAuth'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 
-const router = useRouter();
-const { signUp } = useAuth();
+const router = useRouter()
+const { signUp, signInWithGoogle } = useAuth()
 
-const email = ref("");
-const password = ref("");
-const displayName = ref("");
-const error = ref("");
-const busy = ref(false);
+const displayName = ref('')
+const email = ref('')
+const password = ref('')
+const error = ref('')
+const busy = ref(false)
+
+async function onGoogle() {
+  error.value = ''
+  try {
+    await signInWithGoogle('/videos')
+  } catch (e: unknown) {
+    error.value = e instanceof Error ? e.message : 'Google 로그인 실패'
+  }
+}
 
 async function submit() {
-  error.value = "";
-  const normalized = normalizeEmail(email.value);
-  if (!normalized) {
-    error.value = "이메일 주소를 입력해 주세요.";
-    return;
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
-    error.value = "이메일 형식으로 입력해 주세요. (예: 이름@예시.com)";
-    return;
-  }
-  busy.value = true;
+  error.value = ''
+  busy.value = true
   try {
-    await signUp(normalized, password.value, displayName.value.trim() || undefined);
-    await router.replace("/videos");
+    await signUp(email.value.trim(), password.value, displayName.value.trim() || undefined)
+    await router.replace('/videos')
   } catch (e: unknown) {
-    error.value = formatAuthError(e, "가입에 실패했습니다.");
+    error.value = e instanceof Error ? e.message : '가입 실패'
   } finally {
-    busy.value = false;
+    busy.value = false
   }
 }
 </script>
 
 <template>
-  <main class="page auth-sheet">
-    <div class="auth-brand">
-      <h1 class="auth-title">Social Archive</h1>
-      <p class="auth-slug muted">social-archive</p>
-    </div>
-    <section class="card stack auth-card">
-      <h2 class="auth-heading">회원가입</h2>
-      <p class="muted field-hint">
-        Supabase에서 이메일 확인을 쓰면, 가입 후 <strong style="font-weight: 600">인증 메일의 링크</strong>를 눌러야
-        로그인할 수 있습니다.
-      </p>
-      <form class="stack" @submit.prevent="submit">
-        <div>
-          <label for="reg-display">표시 이름 <span class="muted">(선택)</span></label>
-          <input
-            id="reg-display"
-            v-model="displayName"
-            type="text"
-            autocomplete="nickname"
-            maxlength="80"
-            placeholder="목록 상단 등에 표시됩니다."
-          />
+  <div class="mx-auto flex max-w-md flex-col gap-6 px-4 py-12">
+    <Card>
+      <CardHeader>
+        <CardTitle>가입</CardTitle>
+        <CardDescription>
+          홈은 누구나 쓸 수 있는 동작 카탈로그입니다. 계정을 만들면 찜·댓글·연습 메모를 쓸 수 있습니다.
+        </CardDescription>
+      </CardHeader>
+      <CardContent class="space-y-4">
+        <Button variant="outline" class="w-full" type="button" @click="onGoogle">Google로 계속</Button>
+        <div class="relative">
+          <div class="absolute inset-0 flex items-center">
+            <span class="w-full border-t" />
+          </div>
+          <div class="relative flex justify-center text-xs uppercase">
+            <span class="bg-card px-2 text-muted-foreground">또는</span>
+          </div>
         </div>
-        <div>
-          <label for="reg-email">이메일 주소</label>
-          <input
-            id="reg-email"
-            v-model.trim="email"
-            type="email"
-            inputmode="email"
-            autocomplete="email"
-            spellcheck="false"
-            maxlength="254"
-            name="email"
-            placeholder="예: 이름@예시.com"
-            required
-            autocapitalize="off"
-          />
-          <span class="field-hint muted">로그인·비밀번호 찾기(설정 시)에 사용합니다. 타인에게 공개되지 않습니다.</span>
-        </div>
-        <div>
-          <label for="reg-password">비밀번호</label>
-          <input
-            id="reg-password"
-            v-model="password"
-            type="password"
-            required
-            minlength="6"
-            autocomplete="new-password"
-            placeholder="6자 이상"
-          />
-        </div>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <button class="primary" type="submit" :disabled="busy">{{ busy ? "처리 중…" : "가입하기" }}</button>
-      </form>
-      <p class="muted auth-footer">
-        이미 계정이 있으면 <RouterLink to="/login">로그인</RouterLink>
-      </p>
-    </section>
-  </main>
+        <form class="space-y-4" @submit.prevent="submit">
+          <div class="space-y-2">
+            <Label for="dn">표시 이름</Label>
+            <Input id="dn" v-model="displayName" type="text" autocomplete="nickname" />
+          </div>
+          <div class="space-y-2">
+            <Label for="email">이메일</Label>
+            <Input id="email" v-model="email" type="email" autocomplete="email" required />
+          </div>
+          <div class="space-y-2">
+            <Label for="pw">비밀번호</Label>
+            <Input id="pw" v-model="password" type="password" autocomplete="new-password" required />
+          </div>
+          <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
+          <Button type="submit" class="w-full" :disabled="busy">가입</Button>
+        </form>
+      </CardContent>
+    </Card>
+    <p class="text-center text-sm text-muted-foreground">
+      이미 계정이 있으면
+      <RouterLink to="/login" class="underline">로그인</RouterLink>
+      ·
+      <RouterLink to="/" class="underline">홈으로</RouterLink>
+    </p>
+  </div>
 </template>

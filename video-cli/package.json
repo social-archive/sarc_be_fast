@@ -1,0 +1,16 @@
+{
+  "name": "sarc-video-cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "로컬 ffmpeg으로 튜토리얼 영상 → WebM(VP9/Opus) 변환. 웹 앱(frontend)과 별도.",
+  "type": "module",
+  "bin": {
+    "sarc-video": "./src/cli.mjs"
+  },
+  "scripts": {
+    "video": "node ./src/cli.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

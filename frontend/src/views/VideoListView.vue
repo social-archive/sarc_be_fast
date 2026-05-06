@@ -1,177 +1,310 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import { useRoute, RouterLink } from "vue-router";
-import { useAuth } from "@/composables/useAuth";
-import { requireSupabase } from "@/utils/supabase";
-import type { Video } from "@/types/database";
-import { youtubeThumbUrl } from "@/lib/youtube";
-import GenreMultiSelect from "@/components/GenreMultiSelect.vue";
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { useRoute, RouterLink } from 'vue-router'
+import { useAuth } from '@/composables/useAuth'
+import { isGenreNameBlurred } from '@/composables/useVideoAccess'
+import { requireSupabase } from '@/utils/supabase'
+import { publicAssetUrl, inferVideoMimeType } from '@/utils/publicAsset'
 
-const route = useRoute();
-const { user } = useAuth();
+const VideoJsPlayer = defineAsyncComponent(() => import('@/components/VideoJsPlayer.vue'))
+import { fetchVideoGenres } from '@/utils/videoGenres'
+import { fetchVideoTopics, formatTopicLabel } from '@/utils/videoTopics'
+import type { Video, VideoGenre, VideoTopic } from '@/types/db'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { ThumbsDown, ThumbsUp } from 'lucide-vue-next'
 
-const videos = ref<Video[]>([]);
-const favoriteIds = ref<Set<string>>(new Set());
-const loading = ref(true);
-const err = ref("");
+const route = useRoute()
+const { user, profile, isAdmin } = useAuth()
 
-const search = ref("");
-const genreFiltersSelected = ref<string[]>([]);
-const difficultyFilter = ref<string>("");
-const favoritesOnly = computed(() => route.query.favorites === "1");
+const topicCatalog = ref<VideoTopic[]>([])
+const TOPICS = computed(() => [
+  { value: 'all', label: '전체' },
+  ...topicCatalog.value.map((t) => ({ value: t.name, label: formatTopicLabel(t.name) })),
+])
 
-const genres = computed(() => {
-  const s = new Set<string>();
-  for (const v of videos.value) {
-    for (const g of v.genres ?? []) {
-      if (g.trim()) s.add(g.trim());
-    }
-  }
-  return [...s].sort();
-});
+const videos = ref<Video[]>([])
+const cardPreviewUrls = ref<Record<string, string>>({})
+const favoriteIds = ref<Set<string>>(new Set())
+const loading = ref(true)
+const err = ref('')
+
+const search = ref('')
+const topic = ref('all')
+const difficulty = ref('all')
+const tagFilters = ref<string[]>([])
+const favoritesOnly = computed(() => route.query.favorites === '1')
+
+const catalogGenres = ref<VideoGenre[]>([])
+const genreFilterOptions = computed(() => catalogGenres.value.map((g) => g.name))
 
 const filtered = computed(() => {
-  let list = [...videos.value];
+  let list = [...videos.value]
   if (favoritesOnly.value && user.value) {
-    list = list.filter((v) => favoriteIds.value.has(v.id));
+    list = list.filter((v) => favoriteIds.value.has(v.id))
   }
-  const gfs = genreFiltersSelected.value.filter((x) => x.trim());
-  if (gfs.length > 0) {
-    list = list.filter((v) => {
-      const gs = new Set((v.genres ?? []).map((x) => x.trim().toLowerCase()));
-      return gfs.every((f) => gs.has(f.trim().toLowerCase()));
-    });
+  if (tagFilters.value.length) {
+    list = list.filter((v) =>
+      tagFilters.value.some((t) =>
+        (v.genres ?? []).some((x) => x.trim().toLowerCase() === t.toLowerCase()),
+      ),
+    )
   }
-  const d = difficultyFilter.value;
-  if (d) list = list.filter((v) => String(v.difficulty ?? "") === d);
-  const q = search.value.trim().toLowerCase();
+  const d = difficulty.value
+  if (d && d !== 'all') list = list.filter((v) => String(v.difficulty ?? '') === d)
+  const q = search.value.trim().toLowerCase()
   if (q) {
     list = list.filter(
       (v) =>
         v.title.toLowerCase().includes(q) ||
         v.tags.some((t) => t.toLowerCase().includes(q)) ||
-        (v.genres ?? []).some((g) => g.toLowerCase().includes(q)) ||
-        (v.og_description?.toLowerCase().includes(q) ?? false),
-    );
+        (v.genres ?? []).some((x) => x.toLowerCase().includes(q)) ||
+        (v.description?.toLowerCase().includes(q) ?? false),
+    )
   }
-  return list;
-});
+  return list
+})
 
 async function loadFavorites() {
   if (!user.value) {
-    favoriteIds.value = new Set();
-    return;
+    favoriteIds.value = new Set()
+    return
   }
-  const sb = requireSupabase();
-  const { data, error } = await sb
-    .from("video_favorites")
-    .select("video_id")
-    .eq("user_id", user.value.id);
-  if (error) throw error;
-  favoriteIds.value = new Set((data ?? []).map((r: { video_id: string }) => r.video_id));
+  const sb = requireSupabase()
+  const { data, error } = await sb.from('video_favorites').select('video_id').eq('user_id', user.value.id)
+  if (error) throw error
+  favoriteIds.value = new Set((data ?? []).map((r: { video_id: string }) => r.video_id))
 }
 
 async function loadVideos() {
   if (favoritesOnly.value && !user.value) {
-    videos.value = [];
-    favoriteIds.value = new Set();
-    loading.value = false;
-    err.value = "";
-    return;
+    videos.value = []
+    favoriteIds.value = new Set()
+    loading.value = false
+    err.value = ''
+    return
   }
-  const sb = requireSupabase();
-  loading.value = true;
-  err.value = "";
+  const sb = requireSupabase()
+  loading.value = true
+  err.value = ''
   try {
     if (favoritesOnly.value && user.value) {
       const { data, error } = await sb
-        .from("video_favorites")
-        .select("video_id, videos (*)")
-        .eq("user_id", user.value.id);
-      if (error) throw error;
+        .from('video_favorites')
+        .select('video_id, videos (*)')
+        .eq('user_id', user.value.id)
+      if (error) throw error
       videos.value = (data ?? [])
         .map((row: { videos: Video | Video[] | null }) => {
-          const x = row.videos;
-          return Array.isArray(x) ? (x[0] ?? null) : x;
+          const x = row.videos
+          return Array.isArray(x) ? (x[0] ?? null) : x
         })
-        .filter((v): v is Video => v != null);
+        .filter((v): v is Video => v != null)
     } else {
-      const { data, error } = await sb
-        .from("videos")
-        .select("*")
-        .eq("is_public", true)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      videos.value = (data ?? []) as Video[];
-      await loadFavorites();
+      let q = sb.from('videos').select('*').eq('is_public', true).order('created_at', { ascending: false })
+      const t = topic.value.trim()
+      if (t && t !== 'all') q = q.eq('topic', t)
+      const { data, error } = await q
+      if (error) throw error
+      videos.value = (data ?? []) as Video[]
+      await loadFavorites()
     }
   } catch (e: unknown) {
-    err.value = e instanceof Error ? e.message : "목록을 불러오지 못했습니다.";
-    videos.value = [];
+    err.value = e instanceof Error ? e.message : '목록을 불러오지 못했습니다.'
+    videos.value = []
   } finally {
-    loading.value = false;
+    loading.value = false
   }
 }
 
-onMounted(loadVideos);
-watch(
-  () => [route.query.favorites, user.value?.id],
-  () => loadVideos(),
-);
-
-function thumb(v: Video): string {
-  return v.thumbnail_url ?? youtubeThumbUrl(v.youtube_video_id);
+async function loadCardPreviewUrls() {
+  cardPreviewUrls.value = {}
+  if (!videos.value.length) return
+  const sb = requireSupabase()
+  const next: Record<string, string> = {}
+  await Promise.all(
+    videos.value.map(async (v) => {
+      const pub = v.video_public_path?.trim().replace(/^\/+/, '')
+      if (pub) {
+        next[v.id] = publicAssetUrl(pub)
+        return
+      }
+      const sp = v.video_storage_path?.trim()
+      if (sp) {
+        const { data } = await sb.storage.from('video-assets').createSignedUrl(sp, 3600)
+        if (data?.signedUrl) next[v.id] = data.signedUrl
+      }
+    }),
+  )
+  cardPreviewUrls.value = next
 }
+
+async function loadGenreCatalog() {
+  const sb = requireSupabase()
+  catalogGenres.value = await fetchVideoGenres(sb)
+}
+
+async function loadTopicCatalog() {
+  const sb = requireSupabase()
+  topicCatalog.value = await fetchVideoTopics(sb)
+}
+
+function toggleTagFilter(name: string) {
+  const set = new Set(tagFilters.value)
+  if (set.has(name)) set.delete(name)
+  else set.add(name)
+  tagFilters.value = [...set]
+}
+
+onMounted(async () => {
+  await Promise.all([loadGenreCatalog(), loadTopicCatalog(), loadVideos()])
+})
+watch(
+  () => [route.query.favorites, user.value?.id, topic.value],
+  () => loadVideos(),
+)
+watch(videos, loadCardPreviewUrls, { deep: true })
 </script>
 
 <template>
-  <main class="page">
-    <h1>{{ favoritesOnly ? "찜한 영상" : "영상 목록" }}</h1>
-    <p v-if="favoritesOnly && !user" class="error">찜 목록은 로그인 후 이용할 수 있습니다.</p>
-
-    <div class="card stack" style="margin-bottom: 1rem">
-      <div class="row wrap-filters">
-        <input v-model="search" class="grow search-wide" type="search" placeholder="제목·태그·장르 검색" />
-        <GenreMultiSelect
-          v-model="genreFiltersSelected"
-          label="장르 필터"
-          hint="복수 선택 — 표시되는 영상은 선택한 장르를 모두 포함합니다."
-          :suggestions="genres"
-          input-id="list-genre-filter"
-          compact
-          class="grow"
-          style="min-width: min(280px, 100%)"
-        />
-        <div style="min-width: 100px">
-          <label for="diff-sel">난이도</label>
-          <select id="diff-sel" v-model="difficultyFilter" style="margin-top: 0.35rem">
-            <option value="">전체</option>
-            <option v-for="n in 6" :key="n" :value="String(n)">{{ n }}</option>
-          </select>
-        </div>
-      </div>
+  <div class="mx-auto max-w-5xl space-y-6 px-4 py-8">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight">
+        {{ favoritesOnly ? '찜한 동작' : '동작 카탈로그' }}
+      </h1>
+      <p class="mt-1 text-sm text-muted-foreground">
+        홈에서 바로 쓰는 종목·태그·난이도 정리 튜토리얼입니다. 찜·댓글·연습 메모·좋아요는 로그인 후 이용해 주세요.
+      </p>
+      <p v-if="favoritesOnly && !user" class="mt-2 text-sm text-destructive">
+        찜 목록은 로그인 후 이용할 수 있습니다.
+      </p>
     </div>
 
-    <p v-if="loading" class="muted">불러오는 중…</p>
-    <p v-else-if="err" class="error">{{ err }}</p>
-    <p v-else-if="!filtered.length" class="muted">표시할 영상이 없습니다.</p>
-
-    <div v-else class="grid-videos">
-      <article v-for="v in filtered" :key="v.id" class="card video-card">
-        <RouterLink :to="`/v/${v.id}`" class="thumb-wrap" style="display: block; color: inherit">
-          <img :src="thumb(v)" :alt="v.title" loading="lazy" />
-          <span v-if="user && favoriteIds.has(v.id)" class="fav-btn on" @click.prevent>★</span>
-        </RouterLink>
-        <div class="body">
-          <RouterLink :to="`/v/${v.id}`" style="color: inherit; font-weight: 600; text-decoration: none">
-            {{ v.title }}
-          </RouterLink>
-          <div style="margin-top: 0.35rem">
-            <span v-for="gg in v.genres ?? []" :key="gg" class="tag">{{ gg }}</span>
-            <span v-if="v.difficulty != null" class="tag">Lv{{ v.difficulty }}</span>
+    <Card>
+      <CardContent class="flex flex-col gap-4 pt-6 sm:flex-row sm:flex-wrap">
+        <div class="min-w-[200px] flex-1 space-y-2">
+          <Label for="q">검색</Label>
+          <Input id="q" v-model="search" type="search" placeholder="제목·태그·설명" />
+        </div>
+        <div class="w-full min-w-[140px] space-y-2 sm:w-40">
+          <Label>종목</Label>
+          <Select v-model="topic" @update:model-value="loadVideos">
+            <SelectTrigger>
+              <SelectValue placeholder="종목" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="o in TOPICS" :key="o.value" :value="o.value">
+                {{ o.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="w-full min-w-[120px] space-y-2 sm:w-36">
+          <Label>난이도</Label>
+          <Select v-model="difficulty">
+            <SelectTrigger>
+              <SelectValue placeholder="전체" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">전체</SelectItem>
+              <SelectItem v-for="n in 6" :key="n" :value="String(n)">{{ n }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="min-w-[160px] flex-1 space-y-2">
+          <Label for="g">태그 <span class="font-normal text-muted-foreground">(복수 선택)</span></Label>
+          <div class="flex flex-wrap gap-2">
+            <Button
+              v-for="g in genreFilterOptions"
+              :key="g"
+              type="button"
+              size="sm"
+              :variant="tagFilters.includes(g) ? 'default' : 'outline'"
+              :class="{ 'blur-sm select-none': isGenreNameBlurred(g, catalogGenres, profile, isAdmin()) }"
+              @click="toggleTagFilter(g)"
+            >
+              {{ g }}
+            </Button>
           </div>
         </div>
-      </article>
+      </CardContent>
+    </Card>
+
+    <div v-if="loading" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <Skeleton v-for="i in 6" :key="i" class="aspect-[4/3] max-h-80 rounded-lg" />
     </div>
-  </main>
+    <p v-else-if="err" class="text-sm text-destructive">{{ err }}</p>
+    <p v-else-if="!filtered.length" class="text-sm text-muted-foreground">표시할 동작이 없습니다.</p>
+    <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <Card v-for="v in filtered" :key="v.id" class="h-full gap-0 overflow-hidden p-0 py-0 transition-shadow hover:shadow-md">
+        <RouterLink
+          :to="`/videos/${v.id}`"
+          class="group border-border/80 block shrink-0 border-b px-3 py-3 transition-colors hover:bg-muted/30"
+        >
+          <h2 class="font-semibold leading-snug group-hover:underline">{{ v.title }}</h2>
+          <div v-if="(v.genres ?? []).length" class="mt-1.5 flex flex-wrap gap-1">
+            <Badge
+              v-for="gg in v.genres ?? []"
+              :key="gg"
+              variant="secondary"
+              class="text-[11px]"
+              :class="{ 'blur-sm select-none': isGenreNameBlurred(gg, catalogGenres, profile, isAdmin()) }"
+            >
+              {{ gg }}
+            </Badge>
+          </div>
+          <div
+            class="mt-2 flex items-center gap-2 text-xs text-muted-foreground"
+            :class="v.difficulty != null ? 'justify-between' : 'justify-end'"
+          >
+            <Badge
+              v-if="v.difficulty != null"
+              variant="outline"
+              class="pointer-events-none shrink-0 tabular-nums text-[11px]"
+              >Lv{{ v.difficulty }}</Badge
+            >
+            <div class="flex shrink-0 items-center gap-3 tabular-nums">
+              <span class="inline-flex items-center gap-1">
+                <ThumbsUp class="size-3.5 opacity-80" />
+                <span>{{ v.likes_count ?? 0 }}</span>
+              </span>
+              <span class="inline-flex items-center gap-1">
+                <ThumbsDown class="size-3.5 opacity-80" />
+                <span>{{ v.dislikes_count ?? 0 }}</span>
+              </span>
+            </div>
+          </div>
+        </RouterLink>
+        <div class="flex min-h-0 flex-1 flex-col" @click.stop>
+          <VideoJsPlayer
+            v-if="cardPreviewUrls[v.id]"
+            :key="cardPreviewUrls[v.id]"
+            :src="cardPreviewUrls[v.id]"
+            :mime-type="inferVideoMimeType(cardPreviewUrls[v.id])"
+            compact
+            :muted="true"
+            autoplay="muted"
+            object-fit="contain"
+          >
+            <template v-if="user && favoriteIds.has(v.id)" #overlay>
+              <span class="absolute right-2 top-2 rounded bg-background/90 px-2 py-0.5 text-xs font-medium text-primary">
+                찜
+              </span>
+            </template>
+          </VideoJsPlayer>
+        </div>
+      </Card>
+    </div>
+  </div>
 </template>
